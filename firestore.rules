@@ -1,0 +1,552 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'llanos.leo.aya@gmail.com'
+      );
+    }
+
+    function hasUserProfile() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function currentUserRole() {
+      return hasUserProfile() ? currentUserDoc().role : 'miembro';
+    }
+
+    function currentUserChapter() {
+      return hasUserProfile() ? currentUserDoc().activeChapterId : '';
+    }
+
+    function isDeptSupervisor() {
+      return isAdmin() || (
+        isVerifiedUser() &&
+        hasUserProfile() &&
+        currentUserRole() in [
+          'admin_tecnico',
+          'admin_departamental',
+          'maestre_consejero_departamental',
+          'escriba_departamental'
+        ]
+      );
+    }
+
+    function isChapterMember(chapterId) {
+      return isSignedIn() && hasUserProfile() && currentUserChapter() == chapterId;
+    }
+
+    function isPrimaxMember() {
+      return isChapterMember('cap-primax-75003');
+    }
+
+    function isChapterOfficer(chapterId) {
+      return isVerifiedUser() &&
+        isChapterMember(chapterId) &&
+        currentUserRole() in ['maestre_consejero', 'escriba', 'tesorero', 'consejo_consultivo', 'presidente_consejo_consultivo'];
+    }
+
+    function isChapterScribeOrCouncil(chapterId) {
+      return isVerifiedUser() &&
+        isChapterMember(chapterId) &&
+        currentUserRole() in ['escriba', 'maestre_consejero', 'consejo_consultivo', 'presidente_consejo_consultivo'];
+    }
+
+    function isChapterTreasurerOrCouncil(chapterId) {
+      return isVerifiedUser() &&
+        isChapterMember(chapterId) &&
+        currentUserRole() in ['tesorero', 'consejo_consultivo', 'presidente_consejo_consultivo'];
+    }
+
+    function isPrimaxFeeManager() {
+      return isVerifiedUser() &&
+        isPrimaxMember() &&
+        currentUserRole() in ['maestre_consejero', 'escriba', 'tesorero', 'consejo_consultivo', 'presidente_consejo_consultivo'];
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidChapter(data) {
+      return data.keys().hasAll(['id', 'name', 'number', 'city', 'temple', 'status', 'minAttendancePct', 'monthlyFeeBs']) &&
+        data.keys().hasOnly(['id', 'name', 'number', 'city', 'temple', 'status', 'minAttendancePct', 'monthlyFeeBs', 'presidentName', 'presidentWhatsApp', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 3 && data.name.size() <= 120 &&
+        data.number is string && data.number.size() >= 1 && data.number.size() <= 24 &&
+        data.city is string && data.city.size() >= 2 && data.city.size() <= 80 &&
+        data.temple is string && data.temple.size() >= 2 && data.temple.size() <= 120 &&
+        data.status in ['activo', 'en_formacion', 'historico'] &&
+        data.minAttendancePct is number && data.minAttendancePct >= 0 && data.minAttendancePct <= 100 &&
+        data.monthlyFeeBs is number && data.monthlyFeeBs >= 0 && data.monthlyFeeBs <= 10000 &&
+        (!('presidentName' in data) || (data.presidentName is string && data.presidentName.size() <= 120)) &&
+        (!('presidentWhatsApp' in data) || (data.presidentWhatsApp is string && data.presidentWhatsApp.size() <= 30));
+    }
+
+    function isValidGestion(data) {
+      return data.keys().hasAll(['id', 'label', 'chapterId', 'startDate', 'endDate', 'status']) &&
+        data.keys().hasOnly(['id', 'label', 'chapterId', 'startDate', 'endDate', 'status', 'maestreConsejero', 'escriba', 'presidenteConsejo', 'summaryNote']) &&
+        isValidId(data.id) &&
+        data.label is string && data.label.size() >= 3 && data.label.size() <= 80 &&
+        isValidId(data.chapterId) &&
+        data.startDate is string && data.startDate.size() <= 32 &&
+        data.endDate is string && data.endDate.size() <= 32 &&
+        data.status in ['vigente', 'cerrada', 'planificada'] &&
+        (!('maestreConsejero' in data) || (data.maestreConsejero is string && data.maestreConsejero.size() <= 120)) &&
+        (!('escriba' in data) || (data.escriba is string && data.escriba.size() <= 120)) &&
+        (!('presidenteConsejo' in data) || (data.presidenteConsejo is string && data.presidenteConsejo.size() <= 120)) &&
+        (!('summaryNote' in data) || (data.summaryNote is string && data.summaryNote.size() <= 500));
+    }
+
+    function isValidMemberUser(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'initials', 'role', 'activeChapterId', 'degree', 'directoryKind', 'isMinor', 'status']) &&
+        data.keys().hasOnly(['uid', 'displayName', 'initials', 'role', 'titleLabel', 'demolayCard', 'mustChangePassword', 'activeChapterId', 'degree', 'directoryKind', 'isMinor', 'status', 'majorityStatus', 'activityState', 'initiationDate', 'elevationDate', 'publicEmail', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 120 &&
+        data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 4 &&
+        data.role in [
+          'admin_tecnico',
+          'admin_departamental',
+          'maestre_consejero_departamental',
+          'escriba_departamental',
+          'maestre_consejero',
+          'escriba',
+          'tesorero',
+          'consejo_consultivo',
+          'presidente_consejo_consultivo',
+          'miembro'
+        ] &&
+        (!('titleLabel' in data) || (data.titleLabel is string && data.titleLabel.size() <= 120)) &&
+        (!('demolayCard' in data) || (data.demolayCard is string && data.demolayCard.size() <= 32)) &&
+        (!('mustChangePassword' in data) || data.mustChangePassword is bool) &&
+        isValidId(data.activeChapterId) &&
+        data.degree in ['Iniciático', 'Grado DeMolay', 'Consejero Adulto'] &&
+        data.directoryKind in ['hermano', 'consejo', 'departamental'] &&
+        data.isMinor is bool &&
+        data.status in ['activo', 'licencia', 'mayoria'] &&
+        (!('majorityStatus' in data) || data.majorityStatus in ['mayoria_de_edad', 'menor_activo', 'por_revisar']) &&
+        (!('activityState' in data) || data.activityState in ['activo', 'historico', 'inactivo']) &&
+        (!('initiationDate' in data) || (data.initiationDate is string && data.initiationDate.size() <= 32)) &&
+        (!('elevationDate' in data) || (data.elevationDate is string && data.elevationDate.size() <= 32)) &&
+        (!('publicEmail' in data) || (data.publicEmail is string && data.publicEmail.size() <= 160));
+    }
+
+    function isValidMemberPrivatePII(data) {
+      return data.keys().hasAll(['uid', 'chapterId', 'email']) &&
+        data.keys().hasOnly(['uid', 'chapterId', 'email', 'phone', 'ciNumber', 'birthDate', 'address', 'guardianName', 'guardianPhone', 'emergencyNotes', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        isValidId(data.chapterId) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 40)) &&
+        (!('ciNumber' in data) || (data.ciNumber is string && data.ciNumber.size() <= 40)) &&
+        (!('birthDate' in data) || (data.birthDate is string && data.birthDate.size() <= 32)) &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 200)) &&
+        (!('guardianName' in data) || (data.guardianName is string && data.guardianName.size() <= 120)) &&
+        (!('guardianPhone' in data) || (data.guardianPhone is string && data.guardianPhone.size() <= 40)) &&
+        (!('emergencyNotes' in data) || (data.emergencyNotes is string && data.emergencyNotes.size() <= 300));
+    }
+
+    function isValidOfficership(data) {
+      return data.keys().hasAll(['chapterId', 'gestionId', 'bodyType', 'position', 'holderName', 'status']) &&
+        data.keys().hasOnly(['id', 'chapterId', 'gestionId', 'bodyType', 'position', 'holderName', 'holderUid', 'demolayCard', 'accountPending', 'status']) &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.bodyType in ['oficialidad', 'consejo_consultivo', 'departamental'] &&
+        data.position is string && data.position.size() >= 2 && data.position.size() <= 100 &&
+        data.holderName is string && data.holderName.size() >= 2 && data.holderName.size() <= 120 &&
+        (!('holderUid' in data) || isValidId(data.holderUid)) &&
+        (!('demolayCard' in data) || (data.demolayCard is string && data.demolayCard.size() <= 32)) &&
+        (!('accountPending' in data) || data.accountPending is bool) &&
+        data.status in ['vigente', 'historica'];
+    }
+
+    function isValidAgendaEvent(data) {
+      return data.keys().hasAll(['chapterId', 'gestionId', 'scope', 'category', 'title', 'date', 'time', 'location', 'minDegree', 'status']) &&
+        data.keys().hasOnly(['chapterId', 'gestionId', 'scope', 'category', 'title', 'date', 'time', 'location', 'locationLat', 'locationLng', 'locationPlaceId', 'minDegree', 'indications', 'authorizedMaterials', 'imageUrl', 'imageName', 'status']) &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.scope in ['capitular', 'departamental'] &&
+        data.category in ['reunion', 'administrativa', 'instruccion', 'ceremonia', 'filantropia', 'recaudacion_fondos', 'intercapitular'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 140 &&
+        data.date is string && data.date.size() <= 32 &&
+        data.time is string && data.time.size() <= 24 &&
+        data.location is string && data.location.size() <= 220 &&
+        (!('locationLat' in data) || (data.locationLat is number && data.locationLat >= -90 && data.locationLat <= 90)) &&
+        (!('locationLng' in data) || (data.locationLng is number && data.locationLng >= -180 && data.locationLng <= 180)) &&
+        (!('locationPlaceId' in data) || (data.locationPlaceId is string && data.locationPlaceId.size() <= 160)) &&
+        data.minDegree in ['Todos', 'Iniciático', 'Grado DeMolay'] &&
+        (!('indications' in data) || (data.indications is string && data.indications.size() <= 800)) &&
+        (!('authorizedMaterials' in data) || (data.authorizedMaterials is string && data.authorizedMaterials.size() <= 500)) &&
+        (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() <= 300)) &&
+        (!('imageName' in data) || (data.imageName is string && data.imageName.size() <= 160)) &&
+        data.status in ['proxima', 'programada', 'realizada', 'cancelada'];
+    }
+
+    function isValidEventConfirmation(data) {
+      return data.keys().hasAll(['uid', 'memberName', 'chapterId', 'status']) &&
+        data.keys().hasOnly(['uid', 'memberName', 'chapterId', 'status', 'assignedFunction', 'note', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 120 &&
+        isValidId(data.chapterId) &&
+        data.status in ['confirmada', 'excusa', 'pendiente'] &&
+        (!('assignedFunction' in data) || (data.assignedFunction is string && data.assignedFunction.size() <= 100)) &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 300));
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll(['memberId', 'chapterId', 'gestionId', 'eventTitle', 'activityType', 'date', 'status']) &&
+        data.keys().hasOnly(['memberId', 'memberName', 'chapterId', 'gestionId', 'eventTitle', 'activityType', 'date', 'location', 'status', 'justificationNote']) &&
+        isValidId(data.memberId) &&
+        (!('memberName' in data) || (data.memberName is string && data.memberName.size() <= 120)) &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.eventTitle is string && data.eventTitle.size() >= 2 && data.eventTitle.size() <= 140 &&
+        data.activityType in ['reunion', 'instruccion', 'actividad', 'ceremonia'] &&
+        data.date is string && data.date.size() <= 32 &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 140)) &&
+        data.status in ['presente', 'ausente', 'justificada', 'confirmada'] &&
+        (!('justificationNote' in data) || (data.justificationNote is string && data.justificationNote.size() <= 300));
+    }
+
+    function isValidFee(data) {
+      return data.keys().hasAll(['memberId', 'chapterId', 'gestionId', 'concept', 'kind', 'amountBs', 'dueDate', 'status']) &&
+        data.keys().hasOnly(['memberId', 'memberName', 'chapterId', 'gestionId', 'concept', 'kind', 'amountBs', 'dueDate', 'paidDate', 'receiptNumber', 'status']) &&
+        isValidId(data.memberId) &&
+        (!('memberName' in data) || (data.memberName is string && data.memberName.size() <= 120)) &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.concept is string && data.concept.size() >= 2 && data.concept.size() <= 140 &&
+        data.kind in ['cuota', 'aporte'] &&
+        data.amountBs is number && data.amountBs >= 0 && data.amountBs <= 50000 &&
+        data.dueDate is string && data.dueDate.size() <= 32 &&
+        (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() <= 32)) &&
+        (!('receiptNumber' in data) || (data.receiptNumber is string && data.receiptNumber.size() <= 40)) &&
+        data.status in ['pendiente', 'en_verificacion', 'pagada'];
+    }
+
+    function isValidDegree(data) {
+      return data.keys().hasAll(['memberId', 'chapterId', 'gestionId', 'degreeOrder', 'degreeName', 'status']) &&
+        data.keys().hasOnly(['memberId', 'chapterId', 'gestionId', 'degreeOrder', 'degreeName', 'receivedDate', 'status', 'requirementsSummary']) &&
+        isValidId(data.memberId) &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.degreeOrder is number && data.degreeOrder >= 1 && data.degreeOrder <= 10 &&
+        data.degreeName is string && data.degreeName.size() >= 2 && data.degreeName.size() <= 80 &&
+        (!('receivedDate' in data) || (data.receivedDate is string && data.receivedDate.size() <= 32)) &&
+        data.status in ['completado', 'vigente', 'en_progreso'] &&
+        (!('requirementsSummary' in data) || (data.requirementsSummary is string && data.requirementsSummary.size() <= 300));
+    }
+
+    function isValidRequest(data) {
+      return data.keys().hasAll(['trackingNumber', 'memberId', 'memberName', 'chapterId', 'gestionId', 'type', 'detail', 'assignedRole', 'status', 'submittedDate']) &&
+        data.keys().hasOnly(['trackingNumber', 'memberId', 'memberName', 'chapterId', 'gestionId', 'type', 'detail', 'assignedRole', 'status', 'observations', 'attachmentName', 'attachmentHash', 'activityDate', 'presidentName', 'signedAt', 'submittedDate', 'updatedAt']) &&
+        data.trackingNumber is string && data.trackingNumber.size() >= 4 && data.trackingNumber.size() <= 32 &&
+        isValidId(data.memberId) &&
+        data.memberName is string && data.memberName.size() >= 2 && data.memberName.size() <= 120 &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.type is string && data.type.size() >= 2 && data.type.size() <= 80 &&
+        data.detail is string && data.detail.size() >= 5 && data.detail.size() <= 1000 &&
+        data.assignedRole is string && data.assignedRole.size() >= 2 && data.assignedRole.size() <= 80 &&
+        data.status in ['en_revision', 'aprobada', 'rechazada', 'entregada'] &&
+        (!('observations' in data) || (data.observations is string && data.observations.size() <= 500)) &&
+        (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 160)) &&
+        (!('attachmentHash' in data) || (data.attachmentHash is string && data.attachmentHash.size() <= 128)) &&
+        (!('activityDate' in data) || (data.activityDate is string && data.activityDate.size() <= 64)) &&
+        (!('presidentName' in data) || (data.presidentName is string && data.presidentName.size() <= 120)) &&
+        (!('signedAt' in data) || (data.signedAt is string && data.signedAt.size() <= 40)) &&
+        data.submittedDate is string && data.submittedDate.size() <= 32;
+    }
+
+    function isValidCommunication(data) {
+      return data.keys().hasAll(['chapterId', 'gestionId', 'kind', 'scope', 'title', 'summary', 'authorName', 'publishedDate']) &&
+        data.keys().hasOnly(['chapterId', 'gestionId', 'kind', 'scope', 'title', 'summary', 'authorName', 'publishedDate']) &&
+        isValidId(data.chapterId) &&
+        isValidId(data.gestionId) &&
+        data.kind in ['comunicado', 'acta', 'reconocimiento'] &&
+        data.scope in ['capitular', 'departamental'] &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 160 &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 1200 &&
+        data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 120 &&
+        data.publishedDate is string && data.publishedDate.size() <= 32;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'chapterId', 'action', 'targetCollection', 'summary']) &&
+        data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'chapterId', 'action', 'targetCollection', 'targetId', 'summary', 'createdAt']) &&
+        data.actorUid == request.auth.uid &&
+        data.actorName is string && data.actorName.size() >= 2 && data.actorName.size() <= 120 &&
+        data.actorRole is string && data.actorRole.size() >= 2 && data.actorRole.size() <= 64 &&
+        isValidId(data.chapterId) &&
+        data.action is string && data.action.size() >= 2 && data.action.size() <= 80 &&
+        data.targetCollection is string && data.targetCollection.size() >= 2 && data.targetCollection.size() <= 64 &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 400;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+    match /test/connection {
+      allow get: if true;
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if isAdmin() && isValidId(uid);
+    }
+
+    match /chapters/{chapterId} {
+      allow get: if isSignedIn() && isValidId(chapterId);
+      allow list: if isSignedIn() && resource.data.status is string;
+      allow create: if isDeptSupervisor() && isValidId(chapterId) && isValidChapter(incoming());
+      allow update: if isValidId(chapterId) && isValidChapter(incoming()) && incoming().id == existing().id && (
+        isDeptSupervisor() ||
+        (
+          isChapterScribeOrCouncil(chapterId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['presidentName', 'presidentWhatsApp'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /gestiones/{gestionId} {
+      allow get: if isSignedIn() && isValidId(gestionId);
+      allow list: if isSignedIn() && resource.data.chapterId is string;
+      allow create: if (isDeptSupervisor() || isChapterScribeOrCouncil(incoming().chapterId)) && isValidId(gestionId) && isValidGestion(incoming());
+      allow update: if (isDeptSupervisor() || isChapterScribeOrCouncil(existing().chapterId)) &&
+        isValidId(gestionId) &&
+        isValidGestion(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().chapterId == existing().chapterId;
+      allow delete: if false;
+    }
+
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (
+        request.auth.uid == uid ||
+        isDeptSupervisor() ||
+        isChapterMember(existing().activeChapterId)
+      );
+      allow list: if isSignedIn() && (
+        resource.data.uid == request.auth.uid ||
+        resource.data.status in ['activo', 'mayoria']
+      );
+      allow create: if isSignedIn() && isValidId(uid) && isValidMemberUser(incoming()) && (
+        isDeptSupervisor() ||
+        (request.auth.uid == uid && incoming().uid == request.auth.uid && incoming().role == 'miembro')
+      );
+      allow update: if isSignedIn() && isValidId(uid) && isValidMemberUser(incoming()) && incoming().uid == existing().uid && (
+        isDeptSupervisor() ||
+        (
+          isChapterScribeOrCouncil(existing().activeChapterId) &&
+          incoming().activeChapterId == existing().activeChapterId &&
+          !(incoming().role in [
+            'admin_tecnico',
+            'admin_departamental',
+            'maestre_consejero_departamental',
+            'escriba_departamental'
+          ])
+        ) ||
+        (
+          request.auth.uid == uid &&
+          incoming().role == existing().role &&
+          incoming().activeChapterId == existing().activeChapterId &&
+          incoming().degree == existing().degree &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'initials', 'publicEmail', 'updatedAt'])
+        )
+      );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isSignedIn() && isValidId(uid) && isValidId(docId) && (
+          request.auth.uid == uid ||
+          isDeptSupervisor() ||
+          isChapterScribeOrCouncil(get(/databases/$(database)/documents/users/$(uid)).data.activeChapterId)
+        );
+        allow list: if isSignedIn() && request.auth.uid == uid;
+        allow create, update: if isSignedIn() && isValidId(uid) && isValidId(docId) && isValidMemberPrivatePII(incoming()) &&
+          incoming().uid == uid && (
+          request.auth.uid == uid ||
+          isDeptSupervisor() ||
+          isChapterScribeOrCouncil(incoming().chapterId)
+        );
+        allow delete: if false;
+      }
+    }
+
+    match /officerships/{officershipId} {
+      allow get: if isSignedIn() && isValidId(officershipId);
+      allow list: if isSignedIn() && resource.data.chapterId is string;
+      allow create, update: if isValidId(officershipId) && isValidOfficership(incoming()) && (
+        isDeptSupervisor() || isChapterScribeOrCouncil(incoming().chapterId)
+      );
+      allow delete: if false;
+    }
+
+    match /events/{eventId} {
+      allow get: if isSignedIn() && isValidId(eventId);
+      allow list: if isSignedIn() && resource.data.chapterId is string;
+      allow create, update: if isValidId(eventId) && isValidAgendaEvent(incoming()) && (
+        isDeptSupervisor() ||
+        (isChapterOfficer(incoming().chapterId) && incoming().scope == 'capitular')
+      );
+      allow delete: if isDeptSupervisor() && isValidId(eventId);
+
+      match /confirmations/{uid} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(uid) && (
+          request.auth.uid == uid ||
+          isDeptSupervisor() ||
+          isChapterOfficer(existing().chapterId)
+        );
+        allow list: if isSignedIn() && resource.data.uid == request.auth.uid;
+        allow create, update: if isSignedIn() && isValidId(eventId) && isValidId(uid) && isValidEventConfirmation(incoming()) &&
+          exists(/databases/$(database)/documents/events/$(eventId)) && (
+          (request.auth.uid == uid && incoming().uid == request.auth.uid) ||
+          isDeptSupervisor() ||
+          isChapterOfficer(incoming().chapterId)
+        );
+        allow delete: if false;
+      }
+    }
+
+    match /attendance/{attendanceId} {
+      allow get: if isSignedIn() && isValidId(attendanceId) && (
+        existing().memberId == request.auth.uid ||
+        isDeptSupervisor() ||
+        isChapterOfficer(existing().chapterId)
+      );
+      allow list: if isSignedIn() && resource.data.memberId == request.auth.uid;
+      allow create, update: if isValidId(attendanceId) && isValidAttendance(incoming()) && (
+        isDeptSupervisor() || isChapterScribeOrCouncil(incoming().chapterId)
+      );
+      allow delete: if false;
+    }
+
+    match /fees/{feeId} {
+      allow get: if isSignedIn() && isValidId(feeId) &&
+        isPrimaxMember() &&
+        existing().chapterId == 'cap-primax-75003' && (
+          existing().memberId == request.auth.uid ||
+          isDeptSupervisor() ||
+          isPrimaxFeeManager()
+        );
+      allow list: if isSignedIn() &&
+        resource.data.memberId == request.auth.uid &&
+        resource.data.chapterId == 'cap-primax-75003';
+      allow create: if isValidId(feeId) && isValidFee(incoming()) &&
+        incoming().chapterId == 'cap-primax-75003' && (
+          isDeptSupervisor() || isPrimaxFeeManager()
+        );
+      allow update: if isValidId(feeId) && isValidFee(incoming()) &&
+        existing().chapterId == 'cap-primax-75003' &&
+        incoming().chapterId == 'cap-primax-75003' && (
+          isDeptSupervisor() ||
+          isPrimaxFeeManager() ||
+          (
+            isPrimaxMember() &&
+            existing().memberId == request.auth.uid &&
+            existing().status == 'pendiente' &&
+            incoming().status == 'en_verificacion' &&
+            incoming().memberId == existing().memberId &&
+            incoming().chapterId == existing().chapterId &&
+            incoming().amountBs == existing().amountBs &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paidDate'])
+          )
+        );
+      allow delete: if false;
+    }
+
+    match /degrees/{degreeId} {
+      allow get: if isSignedIn() && isValidId(degreeId) && (
+        existing().memberId == request.auth.uid ||
+        isDeptSupervisor() ||
+        isChapterScribeOrCouncil(existing().chapterId)
+      );
+      allow list: if isSignedIn() && resource.data.memberId == request.auth.uid;
+      allow create, update: if isValidId(degreeId) && isValidDegree(incoming()) && (
+        isDeptSupervisor() || isChapterScribeOrCouncil(incoming().chapterId)
+      );
+      allow delete: if false;
+    }
+
+    match /requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        existing().memberId == request.auth.uid ||
+        isDeptSupervisor() ||
+        isChapterOfficer(existing().chapterId)
+      );
+      allow list: if isSignedIn() && resource.data.memberId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(requestId) && isValidRequest(incoming()) &&
+        incoming().memberId == request.auth.uid &&
+        incoming().status == 'en_revision' &&
+        isChapterMember(incoming().chapterId);
+      allow update: if isSignedIn() && isValidId(requestId) && isValidRequest(incoming()) && (
+        isDeptSupervisor() ||
+        (
+          existing().status == 'en_revision' &&
+          isChapterOfficer(existing().chapterId) &&
+          incoming().memberId == existing().memberId &&
+          incoming().chapterId == existing().chapterId &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'observations', 'assignedRole', 'updatedAt'])
+        )
+      );
+      allow delete: if false;
+    }
+
+    match /minutes_communications/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && (
+        existing().scope == 'departamental' ||
+        isDeptSupervisor() ||
+        isChapterMember(existing().chapterId)
+      );
+      allow list: if isSignedIn() && resource.data.scope is string;
+      allow create, update: if isValidId(docId) && isValidCommunication(incoming()) && (
+        isDeptSupervisor() || isChapterScribeOrCouncil(incoming().chapterId)
+      );
+      allow delete: if false;
+    }
+
+    match /audit_logs/{logId} {
+      allow get: if isDeptSupervisor() && isValidId(logId);
+      allow list: if isSignedIn() && resource.data.actorUid == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(logId) && isValidAuditLog(incoming());
+      allow update, delete: if false;
+    }
+  }
+}

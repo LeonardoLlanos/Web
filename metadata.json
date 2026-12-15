@@ -1,0 +1,6 @@
+{
+  "name": "Portal DeMolay · Cochabamba",
+  "description": "Plataforma institucional departamental para la gestión capitular, membresía única, tesorería, asistencia, grados, ceremonias e historial de DeMolay Cochabamba.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

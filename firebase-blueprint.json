@@ -1,0 +1,339 @@
+{
+  "entities": {
+    "Chapter": {
+      "title": "Chapter",
+      "description": "Capítulo DeMolay del Departamento de Cochabamba.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "number": { "type": "string", "minLength": 1, "maxLength": 24 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "temple": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["activo", "en_formacion", "historico"] },
+        "minAttendancePct": { "type": "number" },
+        "monthlyFeeBs": { "type": "number" },
+        "presidentName": { "type": "string", "maxLength": 120 },
+        "presidentWhatsApp": { "type": "string", "maxLength": 30 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "number", "city", "temple", "status", "minAttendancePct", "monthlyFeeBs"]
+    },
+    "Gestion": {
+      "title": "Gestion",
+      "description": "Gestión semestral o anual institucional preservada históricamente.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 3, "maxLength": 80 },
+        "chapterId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["vigente", "cerrada", "planificada"] },
+        "maestreConsejero": { "type": "string", "maxLength": 120 },
+        "escriba": { "type": "string", "maxLength": 120 },
+        "presidenteConsejo": { "type": "string", "maxLength": 120 },
+        "summaryNote": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["id", "label", "chapterId", "startDate", "endDate", "status"]
+    },
+    "MemberUser": {
+      "title": "MemberUser",
+      "description": "Perfil institucional capitular de un miembro.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin_tecnico",
+            "admin_departamental",
+            "maestre_consejero_departamental",
+            "escriba_departamental",
+            "maestre_consejero",
+            "escriba",
+            "tesorero",
+            "consejo_consultivo",
+            "presidente_consejo_consultivo",
+            "miembro"
+          ]
+        },
+        "titleLabel": { "type": "string", "maxLength": 120 },
+        "demolayCard": { "type": "string", "maxLength": 32 },
+        "mustChangePassword": { "type": "boolean" },
+        "activeChapterId": { "type": "string", "minLength": 2, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "degree": { "type": "string", "enum": ["Iniciático", "Grado DeMolay", "Consejero Adulto"] },
+        "directoryKind": { "type": "string", "enum": ["hermano", "consejo", "departamental"] },
+        "isMinor": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["activo", "licencia", "mayoria"] },
+        "majorityStatus": { "type": "string", "enum": ["mayoria_de_edad", "menor_activo", "por_revisar"] },
+        "activityState": { "type": "string", "enum": ["activo", "historico", "inactivo"] },
+        "initiationDate": { "type": "string", "maxLength": 32 },
+        "elevationDate": { "type": "string", "maxLength": 32 },
+        "publicEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "initials", "role", "activeChapterId", "degree", "directoryKind", "isMinor", "status"]
+    },
+    "MemberPrivatePII": {
+      "title": "MemberPrivatePII",
+      "description": "Información personal y de tutores aislada para cumplimiento de protección de menores y privacidad.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 4, "maxLength": 128 },
+        "chapterId": { "type": "string", "minLength": 2, "maxLength": 64 },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "ciNumber": { "type": "string", "maxLength": 40 },
+        "birthDate": { "type": "string", "maxLength": 32 },
+        "address": { "type": "string", "maxLength": 200 },
+        "guardianName": { "type": "string", "maxLength": 120 },
+        "guardianPhone": { "type": "string", "maxLength": 40 },
+        "emergencyNotes": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "chapterId", "email"]
+    },
+    "Officership": {
+      "title": "Officership",
+      "description": "Registro de oficialidad y Consejo Consultivo por capítulo y gestión.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 80 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "bodyType": { "type": "string", "enum": ["oficialidad", "consejo_consultivo", "departamental"] },
+        "position": { "type": "string", "maxLength": 100 },
+        "holderName": { "type": "string", "maxLength": 120 },
+        "holderUid": { "type": "string", "maxLength": 128 },
+        "demolayCard": { "type": "string", "maxLength": 32 },
+        "accountPending": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["vigente", "historica"] }
+      },
+      "required": ["chapterId", "gestionId", "bodyType", "position", "holderName", "status"]
+    },
+    "AgendaEvent": {
+      "title": "AgendaEvent",
+      "description": "Reuniones capitulares, ceremonias, instrucciones y actividades departamentales con imagen de referencia opcional.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "scope": { "type": "string", "enum": ["capitular", "departamental"] },
+        "category": { "type": "string", "enum": ["reunion", "administrativa", "instruccion", "ceremonia", "filantropia", "recaudacion_fondos", "intercapitular"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 140 },
+        "date": { "type": "string", "maxLength": 32 },
+        "time": { "type": "string", "maxLength": 24 },
+        "location": { "type": "string", "maxLength": 220 },
+        "locationLat": { "type": "number" },
+        "locationLng": { "type": "number" },
+        "locationPlaceId": { "type": "string", "maxLength": 160 },
+        "minDegree": { "type": "string", "enum": ["Todos", "Iniciático", "Grado DeMolay"] },
+        "indications": { "type": "string", "maxLength": 800 },
+        "authorizedMaterials": { "type": "string", "maxLength": 500 },
+        "imageUrl": { "type": "string", "maxLength": 300 },
+        "imageName": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["proxima", "programada", "realizada", "cancelada"] }
+      },
+      "required": ["chapterId", "gestionId", "scope", "category", "title", "date", "time", "location", "minDegree", "status"]
+    },
+    "EventConfirmation": {
+      "title": "EventConfirmation",
+      "description": "Confirmación de participación, excusa o función asignada en una ceremonia o reunión.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["confirmada", "excusa", "pendiente"] },
+        "assignedFunction": { "type": "string", "maxLength": 100 },
+        "note": { "type": "string", "maxLength": 300 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "memberName", "chapterId", "status"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Registro individual de asistencia por actividad y gestión.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "eventTitle": { "type": "string", "maxLength": 140 },
+        "activityType": { "type": "string", "enum": ["reunion", "instruccion", "actividad", "ceremonia"] },
+        "date": { "type": "string", "maxLength": 32 },
+        "location": { "type": "string", "maxLength": 140 },
+        "status": { "type": "string", "enum": ["presente", "ausente", "justificada", "confirmada"] },
+        "justificationNote": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["memberId", "chapterId", "gestionId", "eventTitle", "activityType", "date", "status"]
+    },
+    "FeeRecord": {
+      "title": "FeeRecord",
+      "description": "Cuota, aporte o comprobante registrado en la tesorería del capítulo.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "concept": { "type": "string", "maxLength": 140 },
+        "kind": { "type": "string", "enum": ["cuota", "aporte"] },
+        "amountBs": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "paidDate": { "type": "string", "maxLength": 32 },
+        "receiptNumber": { "type": "string", "maxLength": 40 },
+        "status": { "type": "string", "enum": ["pendiente", "en_verificacion", "pagada"] }
+      },
+      "required": ["memberId", "chapterId", "gestionId", "concept", "kind", "amountBs", "dueDate", "status"]
+    },
+    "DegreeProgress": {
+      "title": "DegreeProgress",
+      "description": "Historial de grados y requisitos administrativos del expediente personal.",
+      "type": "object",
+      "properties": {
+        "memberId": { "type": "string", "maxLength": 128 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "degreeOrder": { "type": "number" },
+        "degreeName": { "type": "string", "maxLength": 80 },
+        "receivedDate": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["completado", "vigente", "en_progreso"] },
+        "requirementsSummary": { "type": "string", "maxLength": 300 }
+      },
+      "required": ["memberId", "chapterId", "gestionId", "degreeOrder", "degreeName", "status"]
+    },
+    "InstitutionalRequest": {
+      "title": "InstitutionalRequest",
+      "description": "Solicitud o trámite presentado con número de seguimiento y trazabilidad.",
+      "type": "object",
+      "properties": {
+        "trackingNumber": { "type": "string", "maxLength": 32 },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 120 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "type": { "type": "string", "maxLength": 80 },
+        "detail": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "assignedRole": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["en_revision", "aprobada", "rechazada", "entregada"] },
+        "observations": { "type": "string", "maxLength": 500 },
+        "attachmentName": { "type": "string", "maxLength": 160 },
+        "attachmentHash": { "type": "string", "maxLength": 128 },
+        "activityDate": { "type": "string", "maxLength": 64 },
+        "presidentName": { "type": "string", "maxLength": 120 },
+        "signedAt": { "type": "string", "maxLength": 40 },
+        "submittedDate": { "type": "string", "maxLength": 32 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["trackingNumber", "memberId", "memberName", "chapterId", "gestionId", "type", "detail", "assignedRole", "status", "submittedDate"]
+    },
+    "CommunicationMinute": {
+      "title": "CommunicationMinute",
+      "description": "Actas capitulares, comunicados departamentales y reconocimientos institucionales.",
+      "type": "object",
+      "properties": {
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "gestionId": { "type": "string", "maxLength": 32 },
+        "kind": { "type": "string", "enum": ["comunicado", "acta", "reconocimiento"] },
+        "scope": { "type": "string", "enum": ["capitular", "departamental"] },
+        "title": { "type": "string", "maxLength": 160 },
+        "summary": { "type": "string", "maxLength": 1200 },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "publishedDate": { "type": "string", "maxLength": 32 }
+      },
+      "required": ["chapterId", "gestionId", "kind", "scope", "title", "summary", "authorName", "publishedDate"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Registro inmutable de acciones administrativas y de seguridad.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "maxLength": 64 },
+        "chapterId": { "type": "string", "maxLength": 64 },
+        "action": { "type": "string", "maxLength": 80 },
+        "targetCollection": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "chapterId", "action", "targetCollection", "summary"]
+    },
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Registro de administradores técnicos y departamentales verificados.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["admin_tecnico", "admin_departamental"] },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role"]
+    }
+  },
+  "firestore": {
+    "/chapters/{chapterId}": {
+      "schema": { "$ref": "#/entities/Chapter" },
+      "description": "Catálogo de los cuatro capítulos DeMolay de Cochabamba."
+    },
+    "/gestiones/{gestionId}": {
+      "schema": { "$ref": "#/entities/Gestion" },
+      "description": "Historial permanente de gestiones por capítulo y departamento."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/MemberUser" },
+      "description": "Miembros por capítulo (activeChapterId) y rol."
+    },
+    "/users/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/MemberPrivatePII" },
+      "description": "PII y datos de tutores de menores aislados por privacidad."
+    },
+    "/officerships/{officershipId}": {
+      "schema": { "$ref": "#/entities/Officership" },
+      "description": "Oficialidades y Consejos Consultivos vigentes e históricos."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/AgendaEvent" },
+      "description": "Agenda capitular, departamental, ceremonias e imagen de referencia opcional."
+    },
+    "/events/{eventId}/confirmations/{uid}": {
+      "schema": { "$ref": "#/entities/EventConfirmation" },
+      "description": "Confirmaciones de participación y funciones asignadas."
+    },
+    "/attendance/{attendanceId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Historial de asistencia por miembro, capítulo y gestión."
+    },
+    "/fees/{feeId}": {
+      "schema": { "$ref": "#/entities/FeeRecord" },
+      "description": "Cuotas, aportes y comprobantes de tesorería."
+    },
+    "/degrees/{degreeId}": {
+      "schema": { "$ref": "#/entities/DegreeProgress" },
+      "description": "Historial de grados y requisitos administrativos."
+    },
+    "/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/InstitutionalRequest" },
+      "description": "Trámites y solicitudes con seguimiento y observaciones."
+    },
+    "/minutes_communications/{docId}": {
+      "schema": { "$ref": "#/entities/CommunicationMinute" },
+      "description": "Actas, comunicados departamentales y reconocimientos."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Bitácora inmutable de acciones administrativas."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Administradores técnicos y departamentales autorizados."
+    }
+  }
+}
